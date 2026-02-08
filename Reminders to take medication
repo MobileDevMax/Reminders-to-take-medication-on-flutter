@@ -1,0 +1,145 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+void main() => runApp(MyApp());
+
+class MyApp extends StatefulWidget {
+  @override
+  _MyAppState createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final FlutterLocalNotificationsPlugin _notificationsPlugin = FlutterLocalNotificationsPlugin();
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeNotifications();
+  }
+
+  void _initializeNotifications() {
+    final initializationSettingsAndroid = AndroidInitializationSettings('@mipmap/ic_launcher');
+    final initializationSettings = InitializationSettings(android: initializationSettingsAndroid);
+    _notificationsPlugin.initialize(initializationSettings);
+  }
+
+  Future<void> _scheduleNotification(String drugName, TimeOfDay time) async {
+    final now = DateTime.now();
+    final scheduledDateTime = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      time.hour,
+      time.minute,
+    );
+
+    final notificationTime = scheduledDateTime.isBefore(now)
+        ? scheduledDateTime.add(Duration(days: 1))
+        : scheduledDateTime;
+
+    final androidDetails = AndroidNotificationDetails(
+      'medication_channel',
+      'Medication Reminders',
+      channelDescription: 'Reminders to take medication',
+      importance: Importance.max,
+      priority: Priority.high,
+    );
+
+    final notificationDetails = NotificationDetails(android: androidDetails);
+
+    await _notificationsPlugin.zonedSchedule(
+      drugName.hashCode,
+      'Time to take your medication: $drugName',
+      'Don\'t forget to take your medication.',
+      notificationTime,
+      notificationDetails,
+      androidAllowWhileIdle: true,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Medication Reminder App',
+      home: MedicationReminderPage(
+        scheduleNotification: _scheduleNotification,
+      ),
+    );
+  }
+}
+
+class MedicationReminderPage extends StatefulWidget {
+  final Function(String, TimeOfDay) scheduleNotification;
+
+  MedicationReminderPage({required this.scheduleNotification});
+
+  @override
+  _MedicationReminderPageState createState() => _MedicationReminderPageState();
+}
+
+class _MedicationReminderPageState extends State<MedicationReminderPage> {
+  final TextEditingController _drugController = TextEditingController();
+  TimeOfDay _selectedTime = TimeOfDay.now();
+
+  Future<void> _pickTime() async {
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: _selectedTime,
+    );
+    if (picked != null && picked != _selectedTime) {
+      setState(() {
+        _selectedTime = picked;
+      });
+    }
+  }
+
+  void _setReminder() {
+    final drugName = _drugController.text.trim();
+    if (drugName.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Please enter the medication name')),
+      );
+      return;
+    }
+    widget.scheduleNotification(drugName, _selectedTime);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Reminder for "$drugName" set for ${_selectedTime.format(context)}')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Medication Reminder')),
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            TextField(
+              controller: _drugController,
+              decoration: InputDecoration(labelText: 'Medication Name'),
+            ),
+            SizedBox(height: 20),
+            Row(
+              children: [
+                Text('Selected Time: ${_selectedTime.format(context)}'),
+                Spacer(),
+                ElevatedButton(
+                  onPressed: _pickTime,
+                  child: Text('Choose Time'),
+                ),
+              ],
+            ),
+            SizedBox(height: 40),
+            ElevatedButton(
+              onPressed: _setReminder,
+              child: Text('Set Reminder'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
